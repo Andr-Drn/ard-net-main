@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="<%= lang || 'id' %>">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Order Voucher | <%= company %></title>
+  <link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+<%- include('partials/sidebar', { activePage: 'voucher_orders', company }) %>
+<div class="mw">
+  <div class="topbar">
+    <div class="tb-title"><button class="hb-menu" onclick="toggleSidebar()"><i class="bi bi-list"></i></button><i class="bi bi-receipt"></i> Order Voucher Hotspot</div>
+    <div class="tb-right">
+      <span class="adm-badge"><i class="bi bi-person-fill"></i> <%= (typeof session !== 'undefined' && session.isCashier) ? 'Kasir' : 'Admin' %></span>
+      <a href="/admin/logout" class="btn btn-g btn-sm"><i class="bi bi-box-arrow-left"></i></a>
+    </div>
+  </div>
+  <div class="page">
+    <% if (msg) { %>
+    <div class="alert alert-<%= msg.type==='success'?'s':'d' %>" data-flash="1">
+      <i class="bi bi-<%= msg.type==='success'?'check-circle':'exclamation-circle' %>"></i> <%= msg.text %>
+    </div>
+    <% } %>
+
+    <div class="card mb16">
+      <div class="card-hd"><h6><i class="bi bi-hourglass-split"></i> Menunggu Tindakan (<%= open.length %>)</h6></div>
+      <div class="card-bd">
+        <% if (!open.length) { %>
+          <p>Tidak ada order yang menunggu.</p>
+        <% } else { %>
+        <div style="overflow-x:auto">
+        <table class="tbl">
+          <thead><tr><th>#</th><th>Waktu</th><th>Paket</th><th>Harga</th><th>Nominal QRIS</th><th>No. WA</th><th>Bukti</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody>
+          <% for (const o of open) { %>
+            <tr>
+              <td>VOUCHER-<%= o.id %></td>
+              <td><%= o.created_at %></td>
+              <td><%= o.profile_name %><%= o.validity ? ' (' + o.validity + ')' : '' %></td>
+              <td>Rp <%= Number(o.price || 0).toLocaleString('id-ID') %></td>
+              <td><%= o.qris_amount_unique ? 'Rp ' + Number(o.qris_amount_unique).toLocaleString('id-ID') + ' (kode ' + String(o.qris_unique_code || '').padStart(3,'0') + ')' : '-' %></td>
+              <td><%= o.buyer_phone %></td>
+              <td><% if (o.proof_url) { %><a href="<%= o.proof_url %>" target="_blank" rel="noopener">Lihat bukti</a><% } else { %><span style="opacity:.6">belum ada</span><% } %></td>
+              <td><%= o.status === 'paid' ? 'Lunas, voucher belum dibuat' : 'Menunggu bayar' %></td>
+              <td>
+                <form method="POST" action="/admin/voucher-orders/<%= o.id %>/approve" style="display:inline">
+                  <button type="submit" class="btn btn-sm">Setujui</button>
+                </form>
+                <% if (o.status === 'pending') { %>
+                <form method="POST" action="/admin/voucher-orders/<%= o.id %>/reject" style="display:inline">
+                  <button type="submit" class="btn btn-g btn-sm">Tolak</button>
+                </form>
+                <% } %>
+              </td>
+            </tr>
+          <% } %>
+          </tbody>
+        </table>
+        </div>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="card mb16">
+      <div class="card-hd"><h6><i class="bi bi-clock-history"></i> Riwayat Terakhir (30)</h6></div>
+      <div class="card-bd">
+        <% if (!closed.length) { %>
+          <p>Belum ada riwayat.</p>
+        <% } else { %>
+        <div style="overflow-x:auto">
+        <table class="tbl">
+          <thead><tr><th>#</th><th>Waktu</th><th>Paket</th><th>Harga</th><th>Status</th><th>Kode Voucher</th><th>Metode</th></tr></thead>
+          <tbody>
+          <% for (const o of closed) { %>
+            <tr>
+              <td>VOUCHER-<%= o.id %></td>
+              <td><%= o.created_at %></td>
+              <td><%= o.profile_name %><%= o.validity ? ' (' + o.validity + ')' : '' %></td>
+              <td>Rp <%= Number(o.price || 0).toLocaleString('id-ID') %></td>
+              <td><%= o.status === 'fulfilled' ? 'Selesai' : 'Ditolak' %></td>
+              <td><%= o.voucher_code || '-' %></td>
+              <td><%= o.payment_gateway || '-' %></td>
+            </tr>
+          <% } %>
+          </tbody>
+        </table>
+        </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

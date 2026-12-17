@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="<%= lang || 'id' %>">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Setup Router | <%= company %></title>
+  <link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+<%- include('partials/sidebar', { activePage: 'hotspot_setup', company }) %>
+<% const FEATURE_LABEL = { hotspot: 'Hotspot', pppoe: 'PPPoE', radius: 'RADIUS', isolir: 'Web Isolir' }; %>
+<div class="mw">
+  <div class="topbar">
+    <div class="tb-title"><button class="hb-menu" onclick="toggleSidebar()"><i class="bi bi-list"></i></button><i class="bi bi-hdd-network"></i> Setup Router (Auto)</div>
+  </div>
+  <div class="page">
+    <% if (msg) { %><div class="alert alert-<%= msg.type==='success'?'s':'d' %>" data-flash="1"><%= msg.text %></div><% } %>
+
+    <div class="card mb16">
+      <div class="card-hd"><h6><i class="bi bi-search"></i> 1. Pilih Router, Fitur, & Pindai</h6></div>
+      <div class="card-bd">
+        <form method="GET" action="/admin/hotspot-setup">
+          <div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+            <label>Router
+              <select name="router_id">
+                <option value="">Router default</option>
+                <% for (const r of routers) { %>
+                  <option value="<%= r.id %>" <%= String(routerId)===String(r.id)?'selected':'' %>><%= r.name %> (<%= r.host %>)</option>
+                <% } %>
+              </select>
+            </label>
+            <label>Interface LAN klien<input name="interface" value="<%= params.interface %>"></label>
+            <label>Subnet & gateway (CIDR)<input name="cidr" value="<%= params.cidr %>"></label>
+            <label>Pool klien (jika belum ada)<input name="pool" value="<%= params.pool %>"></label>
+            <label>DNS name login<input name="dns" value="<%= params.dnsName %>"></label>
+          </div>
+          <div style="margin-top:12px">
+            <b>Fitur yang diaktifkan:</b>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px">
+              <% for (const f of RS_FEATURES) { %>
+                <label><input type="checkbox" name="features" value="<%= f %>" <%= features.includes(f)?'checked':'' %>> <%= FEATURE_LABEL[f] %></label>
+              <% } %>
+            </div>
+          </div>
+          <div style="margin-top:12px"><button class="btn btn-sm" type="submit" name="scan" value="1"><i class="bi bi-search"></i> Pindai Router</button></div>
+        </form>
+        <p style="margin-top:12px;opacity:.8">Pemindaian hanya membaca. Yang sudah ada dipakai apa adanya. Yang belum ada bisa Anda pilih untuk dipasang. Tidak ada yang dihapus atau diubah.</p>
+      </div>
+    </div>
+
+    <% if (scanError) { %>
+    <div class="card mb16"><div class="card-bd"><div class="alert alert-d"><i class="bi bi-exclamation-circle"></i> Tidak bisa membaca router: <%= scanError %></div></div></div>
+    <% } %>
+
+    <% if (plan) { %>
+    <div class="card mb16">
+      <div class="card-hd"><h6><i class="bi bi-clipboard-data"></i> 2. Ringkasan</h6></div>
+      <div class="card-bd">
+        <% if (plan.adopted) { %>
+        <table class="tbl" style="margin-bottom:8px">
+          <tbody>
+            <tr><td>Interface klien</td><td><%= plan.adopted.iface %></td></tr>
+            <tr><td>Subnet / gateway</td><td><%= plan.adopted.net %> / <%= plan.adopted.gw %></td></tr>
+            <tr><td>Server hotspot</td><td><%= plan.adopted.server %></td></tr>
+            <tr><td>Profil hotspot</td><td><%= plan.adopted.profile %></td></tr>
+            <tr><td>Pool klien</td><td><%= plan.adopted.pool %></td></tr>
+          </tbody>
+        </table>
+        <% } %>
+        <p style="opacity:.8">Sudah ada: <b><%= plan.counts.adopt %></b> · Belum ada: <b><%= plan.counts.install %></b> · Perlu manual: <b><%= plan.counts.manual %></b></p>
+        <% if (plan.errors && plan.errors.length) { %>
+          <div class="alert alert-d" style="margin-top:8px">Sebagian data router tidak terbaca: <%= plan.errors.join(' | ') %></div>
+        <% } %>
+      </div>
+    </div>
+
+    <form method="POST" action="/admin/hotspot-setup/apply">
+      <input type="hidden" name="router_id" value="<%= plan.routerId || '' %>">
+      <input type="hidden" name="interface" value="<%= params.interface %>">
+      <input type="hidden" name="cidr" value="<%= params.cidr %>">
+      <input type="hidden" name="pool" value="<%= params.pool %>">
+      <input type="hidden" name="dns" value="<%= params.dnsName %>">
+      <% for (const f of features) { %><input type="hidden" name="features" value="<%= f %>"><% } %>
+
+      <% for (const f of plan.features) { %>
+      <div class="card mb16">
+        <div class="card-hd"><h6><i class="bi bi-diagram-3"></i> 3. <%= FEATURE_LABEL[f] %></h6></div>
+        <div class="card-bd">
+          <div style="overflow-x:auto">
+          <table class="tbl">
+            <thead><tr><th>Pasang?</th><th>Status</th><th>Komponen</th><th>Keterangan</th></tr></thead>
+            <tbody>
+            <% for (const it of plan.items.filter(i => i.feature === f)) { %>
+              <tr>
+                <td>
+                  <% if (it.action === 'install') { %>
+                    <input type="checkbox" name="keys" value="<%= it.key %>" checked>
+                  <% } else { %><span style="opacity:.5">—</span><% } %>
+                </td>
+                <td>
+                  <% if (it.action === 'adopt') { %>✅ Dipakai dari router
+                  <% } else if (it.action === 'install') { %>➕ Belum ada
+                  <% } else if (it.action === 'manual') { %>🛠️ Perlu manual
+                  <% } else { %>ℹ️ Info<% } %>
+                </td>
+                <td><%= it.title %></td>
+                <td><%= it.detail || '' %></td>
+              </tr>
+            <% } %>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+      <% } %>
+
+      <div class="card mb16">
+        <div class="card-bd">
+          <button class="btn btn-sm" type="submit" onclick="return confirm('Pasang komponen yang dipilih ke router? Yang sudah ada tidak diubah.')"><i class="bi bi-cloud-upload"></i> Pasang yang Dipilih</button>
+        </div>
+      </div>
+    </form>
+    <% } %>
+  </div>
+</div>
+</body>
+</html>
